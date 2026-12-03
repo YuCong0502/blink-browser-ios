@@ -1,0 +1,21 @@
+task:
+  name: Build unsigned IPA
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-sequoia-xcode:16.4.0
+  env:
+    HOMEBREW_NO_AUTO_UPDATE: "1"
+  install_script: |
+    if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+  build_script: |
+    set -e
+    xcodegen generate
+    xcodebuild -project BlinkBrowser.xcodeproj -scheme BlinkBrowser -configuration Release -sdk iphoneos -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
+    APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+    mkdir -p build/Payload
+    cp -R "$APP_PATH" build/Payload/
+    cd build && zip -r BlinkBrowser.ipa Payload && cp BlinkBrowser.ipa BlinkBrowser.tipa
+  artifacts:
+    ipa:
+      path: build/BlinkBrowser.ipa
+    tipa:
+      path: build/BlinkBrowser.tipa
