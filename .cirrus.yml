@@ -19,3 +19,4 @@ task:
       path: build/BlinkBrowser.ipa
     tipa:
       path: build/BlinkBrowser.tipa
+# Trigger Cirrus build after app installation
