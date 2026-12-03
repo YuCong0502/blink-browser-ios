@@ -23,7 +23,7 @@ class BrowserViewController: UIViewController {
         view.backgroundColor = .systemBackground
         setupUI()
         tabManager.delegate = self
-        tabManager.createTab()
+        tabManager.createTab(url: URL(string: "https://muse.ai"))
     }
     
     override var prefersStatusBarHidden: Bool { false }
