@@ -46,7 +46,7 @@ class URLBarView: UIView {
         lockIcon.isHidden = true
         
         // URL field
-        urlField.placeholder = "Search or enter URL"
+        urlField.placeholder = "搜索或输入网址"
         urlField.font = .systemFont(ofSize: 14, weight: .medium)
         urlField.autocapitalizationType = .none
         urlField.autocorrectionType = .no

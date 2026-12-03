@@ -39,6 +39,7 @@ class TabManager {
             webView.load(URLRequest(url: url))
         }
         
+        saveTabs()
         return tab
     }
     
@@ -46,6 +47,7 @@ class TabManager {
         guard index >= 0 && index < tabs.count else { return }
         activeIndex = index
         delegate?.tabManager(self, didActivateTab: tabs[index])
+        saveTabs()
     }
     
     func closeTab(at index: Int) {
@@ -64,6 +66,36 @@ class TabManager {
         
         delegate?.tabManagerDidUpdateTabs(self)
         delegate?.tabManager(self, didActivateTab: tabs[activeIndex])
+        saveTabs()
+    }
+    
+    // MARK: - 标签页恢复
+    
+    /// 把非无痕标签页的 URL 和当前选中序号存到 UserDefaults（无痕标签页不保存）。
+    func saveTabs() {
+        let urls = tabs.filter { !$0.isIncognito }.compactMap { $0.webView.url?.absoluteString }
+        UserDefaults.standard.set(urls, forKey: MuseSettings.savedTabsKey)
+        UserDefaults.standard.set(activeIndex, forKey: MuseSettings.activeTabKey)
+    }
+    
+    /// 启动时恢复上次保存的标签页；没有存档时返回 false，由调用方新建启动页标签页。
+    @discardableResult
+    func restoreTabs() -> Bool {
+        guard let urls = UserDefaults.standard.stringArray(forKey: MuseSettings.savedTabsKey), !urls.isEmpty else {
+            return false
+        }
+        let savedIndex = UserDefaults.standard.integer(forKey: MuseSettings.activeTabKey)
+        for urlString in urls {
+            if let url = URL(string: urlString) {
+                createTab(url: url)
+            } else {
+                createTab()
+            }
+        }
+        if savedIndex >= 0 && savedIndex < tabs.count {
+            switchToTab(at: savedIndex)
+        }
+        return true
     }
 }
 
@@ -77,6 +109,6 @@ class WebViewTab {
         self.isIncognito = isIncognito
     }
     
-    var title: String { webView.title ?? "New Tab" }
+    var title: String { webView.title ?? "新标签页" }
     var url: URL? { webView.url }
 }

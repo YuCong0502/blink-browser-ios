@@ -16,6 +16,8 @@ class BrowserViewController: UIViewController {
     private let adBlocker = AdBlocker()
     private let bookmarkManager = BookmarkManager()
     private let historyManager = HistoryManager()
+    private let readingListManager = ReadingListManager()
+    private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     
     // MARK: - Lifecycle
     override func viewDidLoad() {
@@ -23,7 +25,18 @@ class BrowserViewController: UIViewController {
         view.backgroundColor = .systemBackground
         setupUI()
         tabManager.delegate = self
-        tabManager.createTab(url: URL(string: "https://muse.ai"))
+        NotificationCenter.default.addObserver(self, selector: #selector(saveTabsOnBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        if !tabManager.restoreTabs() {
+            tabManager.createTab(url: MuseSettings.startPageURL)
+        }
+    }
+    
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+    
+    @objc private func saveTabsOnBackground() {
+        tabManager.saveTabs()
     }
     
     override var prefersStatusBarHidden: Bool { false }
@@ -51,7 +64,7 @@ class BrowserViewController: UIViewController {
         
         let safeArea = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            webViewContainer.topAnchor.constraint(equalTo: view.topAnchor),
+            webViewContainer.topAnchor.constraint(equalTo: safeArea.topAnchor),
             webViewContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webViewContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webViewContainer.bottomAnchor.constraint(equalTo: urlBar.topAnchor, constant: -4),
@@ -75,6 +88,9 @@ class BrowserViewController: UIViewController {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        webView.customUserAgent = MuseSettings.desktopMode ? MuseSettings.desktopUserAgent : nil
+        webView.pageZoom = CGFloat(MuseSettings.pageZoom)
+        addPullToRefresh(to: webView)
         webViewContainer.addSubview(webView)
         
         NSLayoutConstraint.activate([
@@ -85,6 +101,17 @@ class BrowserViewController: UIViewController {
         ])
         
         observeWebView(webView)
+    }
+    
+    private func addPullToRefresh(to webView: WKWebView) {
+        guard webView.scrollView.refreshControl == nil else { return }
+        let refreshControl = UIRefreshControl()
+        refreshControl.addTarget(self, action: #selector(handlePullToRefresh), for: .valueChanged)
+        webView.scrollView.refreshControl = refreshControl
+    }
+    
+    @objc private func handlePullToRefresh() {
+        currentWebView?.reload()
     }
     
     private func observeWebView(_ webView: WKWebView) {
@@ -128,6 +155,31 @@ class BrowserViewController: UIViewController {
         
         currentWebView?.load(URLRequest(url: url))
     }
+    
+    // MARK: - 首页与快捷入口
+    
+    /// 在当前标签页加载启动页（回到首页用）。
+    func openStartPage() {
+        if let webView = currentWebView {
+            webView.load(URLRequest(url: MuseSettings.startPageURL))
+        } else {
+            tabManager.createTab(url: MuseSettings.startPageURL)
+        }
+    }
+    
+    /// 在当前标签页加载 Muse 首页（快捷操作与 URL Scheme 用）。
+    func openMuseHome() {
+        if let webView = currentWebView {
+            webView.load(URLRequest(url: MuseSettings.museHomeURL))
+        } else {
+            tabManager.createTab(url: MuseSettings.museHomeURL)
+        }
+    }
+    
+    /// 新建标签页并加载 Muse 首页（快捷操作与 URL Scheme 用）。
+    func openNewMuseTab() {
+        tabManager.createTab(url: MuseSettings.museHomeURL)
+    }
 }
 
 // MARK: - URLBarDelegate
@@ -147,10 +199,11 @@ extension BrowserViewController: URLBarDelegate {
     func urlBarDidTapMenu() {
         let menu = MenuViewController()
         menu.delegate = self
+        menu.isDesktopMode = MuseSettings.desktopMode
         menu.isBookmarked = currentWebView?.url != nil && bookmarkManager.isBookmarked(url: currentWebView!.url!.absoluteString)
         menu.modalPresentationStyle = .pageSheet
         if let sheet = menu.sheetPresentationController {
-            sheet.detents = [.medium()]
+            sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
         present(menu, animated: true)
@@ -167,7 +220,7 @@ extension BrowserViewController: TabManagerDelegate {
             urlBar.updateURL(url)
             urlBar.updateTitle(tab.webView.title ?? "")
         } else {
-            urlBar.updateTitle("New Tab")
+            urlBar.updateTitle("新标签页")
             urlBar.updateURL(nil)
         }
         urlBar.updateTabCount(manager.tabs.count)
@@ -179,6 +232,7 @@ extension BrowserViewController: TabManagerDelegate {
     
     func tabManagerDidUpdateTabs(_ manager: TabManager) {
         urlBar.updateTabCount(manager.tabs.count)
+        manager.saveTabs()
     }
 }
 
@@ -205,6 +259,8 @@ extension BrowserViewController: MenuDelegate {
         dismiss(animated: true) { [weak self] in
             guard let self = self else { return }
             switch action {
+            case .goHome:
+                self.openStartPage()
             case .bookmark:
                 guard let url = self.currentWebView?.url?.absoluteString else { return }
                 let title = self.currentWebView?.title ?? url
@@ -216,6 +272,8 @@ extension BrowserViewController: MenuDelegate {
             case .share:
                 guard let url = self.currentWebView?.url else { return }
                 let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                vc.popoverPresentationController?.sourceView = self.view
+                vc.popoverPresentationController?.sourceRect = CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 0, height: 0)
                 self.present(vc, animated: true)
             case .reload:
                 self.currentWebView?.reload()
@@ -225,6 +283,12 @@ extension BrowserViewController: MenuDelegate {
                 self.activateReaderMode()
             case .desktopSite:
                 self.toggleDesktopMode()
+            case .textSize:
+                self.showTextSizeSheet()
+            case .saveForLater:
+                self.saveCurrentPageForLater()
+            case .readingList:
+                self.showReadingList()
             case .bookmarks:
                 self.showBookmarks()
             case .history:
@@ -238,14 +302,14 @@ extension BrowserViewController: MenuDelegate {
     }
     
     private func showFindInPage() {
-        let alert = UIAlertController(title: "Find in Page", message: nil, preferredStyle: .alert)
-        alert.addTextField { $0.placeholder = "Search text..." }
-        alert.addAction(UIAlertAction(title: "Find", style: .default) { [weak self] _ in
+        let alert = UIAlertController(title: "页面内查找", message: nil, preferredStyle: .alert)
+        alert.addTextField { $0.placeholder = "搜索文字…" }
+        alert.addAction(UIAlertAction(title: "查找", style: .default) { [weak self] _ in
             guard let text = alert.textFields?.first?.text, !text.isEmpty else { return }
             let js = "window.find('\(text.replacingOccurrences(of: "'", with: "\\'"))')"
             self?.currentWebView?.evaluateJavaScript(js)
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
         present(alert, animated: true)
     }
     
@@ -255,30 +319,110 @@ extension BrowserViewController: MenuDelegate {
     
     private func toggleDesktopMode() {
         guard let wv = currentWebView else { return }
-        let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        wv.customUserAgent = wv.customUserAgent == desktopUA ? nil : desktopUA
+        MuseSettings.desktopMode.toggle()
+        wv.customUserAgent = MuseSettings.desktopMode ? MuseSettings.desktopUserAgent : nil
         wv.reload()
     }
     
-    private func showBookmarks() {
-        let vc = UITableViewController(style: .insetGrouped)
-        vc.title = "Bookmarks"
-        vc.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(dismissModal))
-        let nav = UINavigationController(rootViewController: vc)
+    private func showTextSizeSheet() {
+        let percent = Int(MuseSettings.pageZoom * 100)
+        let sheet = UIAlertController(title: "文字大小（当前 \(percent)%）", message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: "减小文字", style: .default) { [weak self] _ in
+            self?.adjustPageZoom(by: -0.1)
+        })
+        sheet.addAction(UIAlertAction(title: "增大文字", style: .default) { [weak self] _ in
+            self?.adjustPageZoom(by: 0.1)
+        })
+        sheet.addAction(UIAlertAction(title: "恢复默认", style: .default) { [weak self] _ in
+            self?.setPageZoom(1.0)
+        })
+        sheet.addAction(UIAlertAction(title: "取消", style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 60, width: 0, height: 0)
+        present(sheet, animated: true)
+    }
+    
+    private func adjustPageZoom(by delta: Double) {
+        setPageZoom(MuseSettings.pageZoom + delta)
+    }
+    
+    private func setPageZoom(_ zoom: Double) {
+        let clamped = min(max(zoom, 0.8), 1.5)
+        MuseSettings.pageZoom = clamped
+        currentWebView?.pageZoom = CGFloat(clamped)
+    }
+    
+    private func saveCurrentPageForLater() {
+        guard let url = currentWebView?.url?.absoluteString else { return }
+        let title = currentWebView?.title ?? url
+        if readingListManager.contains(url: url) {
+            showNotice(title: "已在稍后读中", message: "这一页已经保存过了")
+            return
+        }
+        readingListManager.add(url: url, title: title)
+        showNotice(title: "已保存", message: "已加入稍后读列表")
+    }
+    
+    private func showNotice(title: String, message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        present(alert, animated: true)
+    }
+    
+    private func presentList(_ listVC: LinkListViewController) {
+        listVC.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(dismissModal))
+        let nav = UINavigationController(rootViewController: listVC)
         present(nav, animated: true)
+    }
+    
+    private func openListURL(_ urlString: String) {
+        guard let url = URL(string: urlString) else { return }
+        if let webView = currentWebView {
+            webView.load(URLRequest(url: url))
+        } else {
+            tabManager.createTab(url: url)
+        }
+    }
+    
+    private func showBookmarks() {
+        let items = bookmarkManager.bookmarks.map {
+            LinkListViewController.Item(id: $0.id, title: $0.title, url: $0.url)
+        }
+        let vc = LinkListViewController(title: "书签", items: items, emptyText: "暂无书签", onSelect: { [weak self] item in
+            self?.openListURL(item.url)
+        }, onDelete: { [weak self] item in
+            self?.bookmarkManager.removeBookmark(url: item.url)
+        })
+        presentList(vc)
     }
     
     private func showHistory() {
-        let vc = UITableViewController(style: .insetGrouped)
-        vc.title = "History"
-        vc.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(dismissModal))
-        let nav = UINavigationController(rootViewController: vc)
-        present(nav, animated: true)
+        let items = historyManager.entries.map {
+            LinkListViewController.Item(id: $0.id, title: $0.title, url: $0.url)
+        }
+        let vc = LinkListViewController(title: "历史记录", items: items, emptyText: "暂无历史记录", onSelect: { [weak self] item in
+            self?.openListURL(item.url)
+        }, onDelete: { [weak self] item in
+            self?.historyManager.removeEntry(id: item.id)
+        })
+        presentList(vc)
+    }
+    
+    private func showReadingList() {
+        let items = readingListManager.items.map {
+            LinkListViewController.Item(id: $0.id, title: $0.title, url: $0.url)
+        }
+        let vc = LinkListViewController(title: "阅读列表", items: items, emptyText: "稍后读列表是空的", onSelect: { [weak self] item in
+            self?.openListURL(item.url)
+        }, onDelete: { [weak self] item in
+            self?.readingListManager.remove(id: item.id)
+        })
+        presentList(vc)
     }
     
     private func showSettings() {
-        let vc = UITableViewController(style: .insetGrouped)
-        vc.title = "Settings"
+        let vc = SettingsViewController(historyManager: historyManager)
+        vc.title = "设置"
         vc.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(dismissModal))
         let nav = UINavigationController(rootViewController: vc)
         present(nav, animated: true)
@@ -305,13 +449,78 @@ extension BrowserViewController: WKNavigationDelegate {
         decisionHandler(.allow)
     }
     
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.canShowMIMEType {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.download)
+        }
+    }
+    
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+    
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.scrollView.refreshControl?.endRefreshing()
         guard let url = webView.url, !tabManager.activeTab!.isIncognito else { return }
         historyManager.addEntry(url: url.absoluteString, title: webView.title ?? "")
         
         if adBlocker.isEnabled {
             adBlocker.injectCSSBlocking(into: webView)
         }
+    }
+    
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        webView.scrollView.refreshControl?.endRefreshing()
+    }
+    
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        webView.scrollView.refreshControl?.endRefreshing()
+    }
+}
+
+// MARK: - WKDownloadDelegate
+extension BrowserViewController: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let downloadsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Downloads", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        } catch {
+            completionHandler(nil)
+            return
+        }
+        var destination = downloadsDir.appendingPathComponent(suggestedFilename)
+        var index = 2
+        while FileManager.default.fileExists(atPath: destination.path) {
+            let base = (suggestedFilename as NSString).deletingPathExtension
+            let ext = (suggestedFilename as NSString).pathExtension
+            let name = ext.isEmpty ? "\(base) \(index)" : "\(base) \(index).\(ext)"
+            destination = downloadsDir.appendingPathComponent(name)
+            index += 1
+        }
+        downloadDestinations[ObjectIdentifier(download)] = destination
+        completionHandler(destination)
+    }
+    
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let destination = downloadDestinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let activityVC = UIActivityViewController(activityItems: [destination], applicationActivities: nil)
+        activityVC.popoverPresentationController?.sourceView = view
+        activityVC.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+        var topViewController: UIViewController = self
+        while let presented = topViewController.presentedViewController {
+            topViewController = presented
+        }
+        topViewController.present(activityVC, animated: true)
+    }
+    
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+        let alert = UIAlertController(title: "下载失败", message: error.localizedDescription, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "好", style: .default))
+        present(alert, animated: true)
     }
 }
 

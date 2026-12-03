@@ -1,7 +1,8 @@
 import UIKit
 
 enum MenuAction {
-    case bookmark, share, reload, findInPage, readerMode, desktopSite
+    case goHome, bookmark, share, reload, findInPage, readerMode, desktopSite
+    case textSize, saveForLater, readingList
     case bookmarks, history, settings, newIncognitoTab
 }
 
@@ -12,6 +13,7 @@ protocol MenuDelegate: AnyObject {
 class MenuViewController: UIViewController {
     weak var delegate: MenuDelegate?
     var isBookmarked = false
+    var isDesktopMode = true
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -26,14 +28,45 @@ class MenuViewController: UIViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         
+        // 回到首页（菜单第一项）
+        let homeCard = UIView()
+        homeCard.backgroundColor = .secondarySystemGroupedBackground
+        homeCard.layer.cornerRadius = 12
+        homeCard.clipsToBounds = true
+        homeCard.tag = 200
+        let homeTap = UITapGestureRecognizer(target: self, action: #selector(homeTapped(_:)))
+        homeCard.addGestureRecognizer(homeTap)
+        
+        let homeIcon = UIImageView(image: UIImage(systemName: "house"))
+        homeIcon.tintColor = .systemBlue
+        homeIcon.contentMode = .scaleAspectFit
+        homeIcon.translatesAutoresizingMaskIntoConstraints = false
+        homeCard.addSubview(homeIcon)
+        
+        let homeLabel = UILabel()
+        homeLabel.text = "回到首页"
+        homeLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        homeLabel.translatesAutoresizingMaskIntoConstraints = false
+        homeCard.addSubview(homeLabel)
+        
+        NSLayoutConstraint.activate([
+            homeCard.heightAnchor.constraint(equalToConstant: 48),
+            homeIcon.leadingAnchor.constraint(equalTo: homeCard.leadingAnchor, constant: 16),
+            homeIcon.centerYAnchor.constraint(equalTo: homeCard.centerYAnchor),
+            homeIcon.widthAnchor.constraint(equalToConstant: 22),
+            homeLabel.leadingAnchor.constraint(equalTo: homeIcon.trailingAnchor, constant: 12),
+            homeLabel.centerYAnchor.constraint(equalTo: homeCard.centerYAnchor),
+        ])
+        stack.addArrangedSubview(homeCard)
+        
         // Action grid
         let actions: [(String, String, MenuAction)] = [
-            ("Share", "square.and.arrow.up", .share),
-            (isBookmarked ? "Saved" : "Bookmark", isBookmarked ? "bookmark.fill" : "bookmark", .bookmark),
-            ("Reload", "arrow.clockwise", .reload),
-            ("Find", "doc.text.magnifyingglass", .findInPage),
-            ("Reader", "doc.plaintext", .readerMode),
-            ("Desktop", "desktopcomputer", .desktopSite),
+            ("分享", "square.and.arrow.up", .share),
+            (isBookmarked ? "已保存" : "书签", isBookmarked ? "bookmark.fill" : "bookmark", .bookmark),
+            ("刷新", "arrow.clockwise", .reload),
+            ("查找", "doc.text.magnifyingglass", .findInPage),
+            ("阅读模式", "doc.plaintext", .readerMode),
+            (isDesktopMode ? "桌面版 ✓" : "手机版 ✓", "desktopcomputer", .desktopSite),
         ]
         
         let gridStack = UIStackView()
@@ -62,10 +95,13 @@ class MenuViewController: UIViewController {
         
         // Navigation items
         let navItems: [(String, String, MenuAction)] = [
-            ("Bookmarks", "book", .bookmarks),
-            ("History", "clock", .history),
-            ("Settings", "gearshape", .settings),
-            ("Private Tab", "eye.slash", .newIncognitoTab),
+            ("书签", "book", .bookmarks),
+            ("历史记录", "clock", .history),
+            ("设置", "gearshape", .settings),
+            ("无痕标签页", "eye.slash", .newIncognitoTab),
+            ("文字大小", "textformat.size", .textSize),
+            ("稍后读", "text.book.closed", .saveForLater),
+            ("阅读列表", "list.bullet", .readingList),
         ]
         
         let navCard = UIView()
@@ -183,6 +219,10 @@ class MenuViewController: UIViewController {
         return row
     }
     
+    @objc private func homeTapped(_ gesture: UITapGestureRecognizer) {
+        delegate?.menuDidSelectAction(.goHome)
+    }
+    
     @objc private func gridTapped(_ gesture: UITapGestureRecognizer) {
         let actions: [MenuAction] = [.share, .bookmark, .reload, .findInPage, .readerMode, .desktopSite]
         guard let tag = gesture.view?.tag, tag < actions.count else { return }
@@ -190,7 +230,7 @@ class MenuViewController: UIViewController {
     }
     
     @objc private func navTapped(_ gesture: UITapGestureRecognizer) {
-        let actions: [MenuAction] = [.bookmarks, .history, .settings, .newIncognitoTab]
+        let actions: [MenuAction] = [.bookmarks, .history, .settings, .newIncognitoTab, .textSize, .saveForLater, .readingList]
         guard let tag = gesture.view?.tag else { return }
         let index = tag - 100
         guard index >= 0 && index < actions.count else { return }

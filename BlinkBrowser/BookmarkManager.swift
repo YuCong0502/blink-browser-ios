@@ -67,6 +67,12 @@ class HistoryManager {
         UserDefaults.standard.removeObject(forKey: key)
     }
     
+    func removeEntry(id: String) {
+        var items = entries
+        items.removeAll { $0.id == id }
+        save(items)
+    }
+    
     private func save(_ items: [Entry]) {
         if let data = try? JSONEncoder().encode(items) {
             UserDefaults.standard.set(data, forKey: key)

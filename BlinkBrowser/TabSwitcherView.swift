@@ -31,12 +31,12 @@ class TabSwitcherViewController: UIViewController {
         headerStack.translatesAutoresizingMaskIntoConstraints = false
         
         let doneBtn = UIButton(type: .system)
-        doneBtn.setTitle("Done", for: .normal)
+        doneBtn.setTitle("完成", for: .normal)
         doneBtn.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
         doneBtn.addTarget(self, action: #selector(tapDone), for: .touchUpInside)
         
         let titleLabel = UILabel()
-        titleLabel.text = "\(tabManager.tabs.count) Tabs"
+        titleLabel.text = "\(tabManager.tabs.count) 个标签页"
         titleLabel.font = .systemFont(ofSize: 17, weight: .bold)
         titleLabel.textAlignment = .center
         
@@ -173,7 +173,7 @@ class TabCell: UICollectionViewCell {
     
     func configure(tab: WebViewTab, isActive: Bool) {
         titleLabel.text = tab.title
-        domainLabel.text = tab.url?.host?.replacingOccurrences(of: "www.", with: "") ?? "New Tab"
+        domainLabel.text = tab.url?.host?.replacingOccurrences(of: "www.", with: "") ?? "新标签页"
         contentView.layer.borderWidth = isActive ? 2.5 : 0
         contentView.layer.borderColor = UIColor.systemBlue.cgColor
         iconView.image = UIImage(systemName: tab.isIncognito ? "eye.slash" : "globe")
