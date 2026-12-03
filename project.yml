@@ -11,14 +11,36 @@ targets:
     platform: iOS
     sources:
       - path: BlinkBrowser
+    dependencies:
+      - target: MuseWidget
     settings:
       base:
         INFOPLIST_FILE: BlinkBrowser/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: ai.muse.webview
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.9"
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        DEVELOPMENT_TEAM: ""
+        OTHER_LDFLAGS: "-weak_framework AppIntents"
+  MuseWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MuseWidget
+    settings:
+      base:
+        INFOPLIST_FILE: MuseWidget/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: ai.muse.webview.MuseWidget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.9"
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
