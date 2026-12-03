@@ -26,7 +26,6 @@ targets:
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
         DEVELOPMENT_TEAM: ""
-        OTHER_LDFLAGS: "-weak_framework AppIntents"
   MuseWidget:
     type: app-extension
     platform: iOS
