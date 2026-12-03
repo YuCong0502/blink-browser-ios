@@ -1,0 +1,24 @@
+version: 2.1
+
+jobs:
+  build-ipa:
+    macos:
+      xcode: 16.4.0
+    resource_class: macos.m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Build unsigned IPA
+          no_output_timeout: 20m
+          command: |
+            set -e
+            if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+            xcodegen generate
+            xcodebuild -project BlinkBrowser.xcodeproj -scheme BlinkBrowser -configuration Release -sdk iphoneos -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
+            APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+            mkdir -p build/Payload
+            cp -R "$APP_PATH" build/Payload/
+            cd build && zip -r BlinkBrowser.ipa Payload && cp BlinkBrowser.ipa BlinkBrowser.tipa
+      - store_artifacts:
+          path: build
+          destination: ipa
