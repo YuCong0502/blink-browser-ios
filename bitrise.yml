@@ -1,0 +1,21 @@
+format_version: "13"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: ios
+workflows:
+  primary:
+    steps:
+      - git-clone@8: {}
+      - script@1:
+          title: Build unsigned IPA
+          inputs:
+            - content: |
+                #!/bin/bash
+                set -e
+                if ! command -v xcodegen >/dev/null 2>&1; then brew install xcodegen; fi
+                xcodegen generate
+                xcodebuild -project BlinkBrowser.xcodeproj -scheme BlinkBrowser -configuration Release -sdk iphoneos -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
+                APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+                mkdir -p build/Payload
+                cp -R "$APP_PATH" build/Payload/
+                cd build && zip -r BlinkBrowser.ipa Payload && cp BlinkBrowser.ipa BlinkBrowser.tipa
+      - deploy-to-bitrise-io@2: {}
