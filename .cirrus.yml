@@ -1,7 +1,7 @@
 task:
   name: Build unsigned IPA
   macos_instance:
-    image: ghcr.io/cirruslabs/macos-sequoia-xcode:16.4.0
+    image: ghcr.io/cirruslabs/macos-sequoia-xcode:16.4
   env:
     HOMEBREW_NO_AUTO_UPDATE: "1"
   install_script: |
