@@ -20,7 +20,7 @@ struct MuseShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: OpenMuseIntent(),
-            phrases: [AppShortcutPhrase("打开 Muse"), AppShortcutPhrase("用 Muse 聊天")],
+            phrases: [AppShortcutPhrase("打开${applicationName}"), AppShortcutPhrase("用${applicationName}聊天")],
             shortTitle: "打开 Muse",
             systemImageName: "message"
         )
