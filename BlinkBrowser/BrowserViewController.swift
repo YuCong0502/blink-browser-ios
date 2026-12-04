@@ -14,6 +14,12 @@ class BrowserViewController: UIViewController {
     private var urlObservation: NSKeyValueObservation?
     
     private let adBlocker = AdBlocker()
+
+    /// muse.ai 及子域名豁免广告拦截注入（v3 修复：拦截规则曾导致对话列表空白）。
+    private func isMuseDomain(_ url: URL?) -> Bool {
+        guard let host = url?.host?.lowercased() else { return false }
+        return host == "muse.ai" || host.hasSuffix(".muse.ai")
+    }
     private let bookmarkManager = BookmarkManager()
     private let historyManager = HistoryManager()
     private let readingListManager = ReadingListManager()
@@ -225,7 +231,7 @@ extension BrowserViewController: TabManagerDelegate {
         }
         urlBar.updateTabCount(manager.tabs.count)
         
-        if adBlocker.isEnabled {
+        if adBlocker.isEnabled && !isMuseDomain(tab.webView.url) {
             adBlocker.injectBlockingRules(into: tab.webView)
         }
     }
@@ -466,7 +472,7 @@ extension BrowserViewController: WKNavigationDelegate {
         guard let url = webView.url, !tabManager.activeTab!.isIncognito else { return }
         historyManager.addEntry(url: url.absoluteString, title: webView.title ?? "")
         
-        if adBlocker.isEnabled {
+        if adBlocker.isEnabled && !isMuseDomain(url) {
             adBlocker.injectCSSBlocking(into: webView)
         }
     }

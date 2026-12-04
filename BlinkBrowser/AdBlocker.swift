@@ -24,7 +24,7 @@ class AdBlocker {
     
     init() {
         if !UserDefaults.standard.bool(forKey: "adblock_initialized") {
-            isEnabled = true
+            isEnabled = false
             UserDefaults.standard.set(true, forKey: "adblock_initialized")
         }
     }

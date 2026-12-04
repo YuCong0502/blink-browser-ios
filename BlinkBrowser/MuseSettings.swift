@@ -39,9 +39,9 @@ enum MuseSettings {
         UserDefaults.standard.set(value, forKey: startPageKey)
     }
 
-    /// 是否使用桌面版 UA（默认 true，与原来行为一致）。
+    /// 是否使用桌面版 UA（默认 false：新鲜安装走设备原生 Safari UA；v3 修复：桌面版 Chrome UA 曾导致 muse.ai 对话列表空白）。
     static var desktopMode: Bool {
-        get { UserDefaults.standard.object(forKey: desktopModeKey) as? Bool ?? true }
+        get { UserDefaults.standard.object(forKey: desktopModeKey) as? Bool ?? false }
         set { UserDefaults.standard.set(newValue, forKey: desktopModeKey) }
     }
 
