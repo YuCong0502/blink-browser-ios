@@ -94,7 +94,7 @@ class BrowserViewController: UIViewController {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        webView.customUserAgent = MuseSettings.desktopMode ? MuseSettings.desktopUserAgent : nil
+        webView.customUserAgent = MuseSettings.currentUserAgent
         webView.pageZoom = CGFloat(MuseSettings.pageZoom)
         addPullToRefresh(to: webView)
         webViewContainer.addSubview(webView)
@@ -326,7 +326,7 @@ extension BrowserViewController: MenuDelegate {
     private func toggleDesktopMode() {
         guard let wv = currentWebView else { return }
         MuseSettings.desktopMode.toggle()
-        wv.customUserAgent = MuseSettings.desktopMode ? MuseSettings.desktopUserAgent : nil
+        wv.customUserAgent = MuseSettings.currentUserAgent
         wv.reload()
     }
     
