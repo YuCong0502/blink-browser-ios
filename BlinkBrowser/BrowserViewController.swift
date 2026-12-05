@@ -25,6 +25,9 @@ class BrowserViewController: UIViewController {
     private let readingListManager = ReadingListManager()
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     
+    /// v7 快照占位：盖在 web view 上方的上次页面截图，加载完成即淡出移除。
+    private var snapshotOverlay: UIImageView?
+    
     // MARK: - Lifecycle
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -35,6 +38,8 @@ class BrowserViewController: UIViewController {
         if !tabManager.restoreTabs() {
             tabManager.createTab(url: MuseSettings.startPageURL)
         }
+        // v7 快照占位：冷启动恢复时先盖上次截图，看起来秒开。
+        showSnapshotOverlayIfNeeded()
     }
     
     deinit {
@@ -43,6 +48,8 @@ class BrowserViewController: UIViewController {
     
     @objc private func saveTabsOnBackground() {
         tabManager.saveTabs()
+        // v7 快照占位：进后台时保存当前页面快照，供下次启动占位用。
+        saveSnapshotIfNeeded()
     }
     
     override var prefersStatusBarHidden: Bool { false }
@@ -90,6 +97,7 @@ class BrowserViewController: UIViewController {
     // MARK: - WebView Management
     private func attachWebView(_ webView: WKWebView) {
         webViewContainer.subviews.forEach { $0.removeFromSuperview() }
+        snapshotOverlay = nil
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -140,6 +148,55 @@ class BrowserViewController: UIViewController {
             self?.urlBar.updateURL(url)
             self?.urlBar.updateNavState(canGoBack: wv.canGoBack, canGoForward: wv.canGoForward)
         }
+    }
+    
+    // MARK: - 快照占位（v7）
+    
+    /// 上次离开时保存的页面快照（Caches 目录，可再生，不备份）。
+    private static var lastSnapshotURL: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("lastSnapshot.png")
+    }
+    
+    /// 截取当前 web view 并保存为快照（仅非无痕标签页；失败时静默忽略）。
+    private func saveSnapshotIfNeeded() {
+        guard let tab = tabManager.activeTab, !tab.isIncognito,
+              let webView = currentWebView else { return }
+        webView.takeSnapshot(with: nil) { image, _ in
+            guard let image = image, let data = image.pngData() else { return }
+            try? data.write(to: Self.lastSnapshotURL, options: .atomic)
+        }
+    }
+    
+    /// 启动/恢复时，若存在上次的快照，在 web view 上方盖一层快照图占位。
+    /// 只在 viewDidLoad 冷启动恢复后调用，此时当前标签页必定正在加载。
+    private func showSnapshotOverlayIfNeeded() {
+        guard let tab = tabManager.activeTab, !tab.isIncognito,
+              let image = UIImage(contentsOfFile: Self.lastSnapshotURL.path) else { return }
+        let overlay = UIImageView(image: image)
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        overlay.contentMode = .scaleAspectFill
+        overlay.clipsToBounds = true
+        overlay.isUserInteractionEnabled = false
+        webViewContainer.addSubview(overlay)
+        NSLayoutConstraint.activate([
+            overlay.topAnchor.constraint(equalTo: webViewContainer.topAnchor),
+            overlay.leadingAnchor.constraint(equalTo: webViewContainer.leadingAnchor),
+            overlay.trailingAnchor.constraint(equalTo: webViewContainer.trailingAnchor),
+            overlay.bottomAnchor.constraint(equalTo: webViewContainer.bottomAnchor),
+        ])
+        snapshotOverlay = overlay
+    }
+    
+    /// 页面加载完成（或失败）后，把快照占位淡出并移除。
+    private func hideSnapshotOverlay() {
+        guard let overlay = snapshotOverlay else { return }
+        snapshotOverlay = nil
+        UIView.animate(withDuration: 0.3, animations: {
+            overlay.alpha = 0
+        }, completion: { _ in
+            overlay.removeFromSuperview()
+        })
     }
     
     func navigate(to urlString: String) {
@@ -475,14 +532,27 @@ extension BrowserViewController: WKNavigationDelegate {
         if adBlocker.isEnabled && !isMuseDomain(url) {
             adBlocker.injectCSSBlocking(into: webView)
         }
+        
+        // v7 快照占位：当前可见标签页加载完成，撤掉占位并保存新快照。
+        if webView == currentWebView {
+            hideSnapshotOverlay()
+            saveSnapshotIfNeeded()
+        }
     }
     
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         webView.scrollView.refreshControl?.endRefreshing()
+        // v7 快照占位：加载失败也撤掉占位，别让用户对着一张旧截图发呆。
+        if webView == currentWebView {
+            hideSnapshotOverlay()
+        }
     }
     
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         webView.scrollView.refreshControl?.endRefreshing()
+        if webView == currentWebView {
+            hideSnapshotOverlay()
+        }
     }
 }
 
